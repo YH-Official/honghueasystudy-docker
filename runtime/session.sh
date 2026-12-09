@@ -11,6 +11,7 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 0' TERM INT
+trap 'status=$?; echo "Desktop startup failed at line $LINENO (status=$status)." >&2' ERR
 start() { "$@" & pids+=("$!"); }
 
 # UNIX socket only: neither X11 nor D-Bus needs to be published to the host.
@@ -26,7 +27,11 @@ start tint2
 
 export GNOME_KEYRING_CONTROL="$XDG_RUNTIME_DIR/keyring"
 mkdir -p "$GNOME_KEYRING_CONTROL"
-start gnome-keyring-daemon --foreground --components=secrets --control-directory="$GNOME_KEYRING_CONTROL"
+# --unlock must be part of the owning daemon's startup: a second standalone
+# --unlock invocation starts another daemon instead of unlocking this one.
+start gnome-keyring-daemon --foreground --unlock --components=secrets \
+    --control-directory="$GNOME_KEYRING_CONTROL" \
+    < "$HOME/.config/honghu-container/keyring-password"
 for ((attempt=0; attempt<100; attempt++)); do
     # Query ownership on the bus itself; calling the secrets service here
     # would auto-activate a second daemon while our foreground one starts.
@@ -34,12 +39,11 @@ for ((attempt=0; attempt<100; attempt++)); do
         --method org.freedesktop.DBus.NameHasOwner org.freedesktop.secrets) == '(true,)' ]]; then break; fi
     sleep 0.1
 done
-timeout 15s gnome-keyring-daemon --unlock --control-directory="$GNOME_KEYRING_CONTROL" \
-    < "$HOME/.config/honghu-container/keyring-password" >/dev/null
 printf '%s' ready | timeout 10s secret-tool store --label='Honghu container startup check' \
     application honghu-container purpose startup
 test "$(timeout 10s secret-tool lookup application honghu-container purpose startup)" = ready
 secret-tool clear application honghu-container purpose startup
+echo 'Persistent Secret Service is unlocked and writable.'
 
 # IBus/libpinyin: Ctrl+Space switches between Chinese and English input.
 # A missing IME must not bring down an otherwise usable desktop.
