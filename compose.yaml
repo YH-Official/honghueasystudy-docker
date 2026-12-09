@@ -1,0 +1,30 @@
+services:
+  honghu:
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-5.13.0}
+        APP_SHA256: ${APP_SHA256:-34a00d3cb61f456a1f9e342849a0ef2705178f2415e5eef810cbf6f25cdd1bb1}
+        APP_DOWNLOAD_BASE: ${APP_DOWNLOAD_BASE:-https://github.com/HONGHUTECHNOLOGY/honghueasystudy/releases/download}
+    image: honghueasystudy-vnc:${APP_VERSION:-5.13.0}
+    platform: linux/amd64
+    restart: unless-stopped
+    shm_size: 2gb
+    stop_grace_period: 20s
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${NOVNC_PORT:-6080}:6080"
+      - "${BIND_ADDRESS:-127.0.0.1}:${VNC_PORT:-5900}:5900"
+    environment:
+      VNC_PASSWORD: ${VNC_PASSWORD:?Set VNC_PASSWORD in .env (6-8 printable ASCII characters)}
+      SCREEN_SIZE: ${SCREEN_SIZE:-1440x900}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - honghu-data:/home/honghu
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  honghu-data:
