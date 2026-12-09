@@ -29,9 +29,10 @@ export GNOME_KEYRING_CONTROL="$XDG_RUNTIME_DIR/keyring"
 mkdir -p "$GNOME_KEYRING_CONTROL"
 # --unlock must be part of the owning daemon's startup: a second standalone
 # --unlock invocation starts another daemon instead of unlocking this one.
-start gnome-keyring-daemon --foreground --unlock --components=secrets \
+gnome-keyring-daemon --foreground --unlock --components=secrets \
     --control-directory="$GNOME_KEYRING_CONTROL" \
-    < "$HOME/.config/honghu-container/keyring-password"
+    < "$HOME/.config/honghu-container/keyring-password" &
+pids+=("$!")
 for ((attempt=0; attempt<100; attempt++)); do
     # Query ownership on the bus itself; calling the secrets service here
     # would auto-activate a second daemon while our foreground one starts.
