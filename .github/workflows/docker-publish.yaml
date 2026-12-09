@@ -1,6 +1,8 @@
 name: Build, test and publish Docker image
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       publish:
@@ -10,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 concurrency:
   group: docker-publish
@@ -18,7 +21,7 @@ concurrency:
 jobs:
   image:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       LOCAL_IMAGE: honghu-ci:5.13.0
     steps:
@@ -94,6 +97,47 @@ jobs:
             test "$(timeout 15s secret-tool lookup application honghu-ci purpose persistence)" = persisted
           '
           docker exec honghu-ci honghu-smoke-test
+
+      - name: Export complete Docker image
+        run: |
+          set -euo pipefail
+          archive=honghueasystudy-docker-5.13.0-linux-amd64.tar.gz
+          docker tag "$LOCAL_IMAGE" honghueasystudy-vnc:5.13.0
+          docker save honghueasystudy-vnc:5.13.0 | gzip -1 > "$archive"
+          sha256sum "$archive" > "$archive.sha256"
+
+      - name: Upload complete Docker image
+        uses: actions/upload-artifact@v4
+        with:
+          name: honghueasystudy-docker-5.13.0-linux-amd64
+          path: |
+            honghueasystudy-docker-5.13.0-linux-amd64.tar.gz
+            honghueasystudy-docker-5.13.0-linux-amd64.tar.gz.sha256
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push verified image to GHCR
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${REPOSITORY,,}"
+          commit_tag="sha-${GITHUB_SHA::12}"
+          for tag in 5.13.0 latest "$commit_tag"; do
+            docker tag "$LOCAL_IMAGE" "$image:$tag"
+            docker push "$image:$tag"
+          done
+          docker buildx imagetools inspect "$image:5.13.0"
+          printf '### Verified Docker image\n\n`%s:5.13.0`\n\nComplete image archive is available under this run’s Artifacts.\n' \
+            "$image" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Log in to Docker Hub
         if: ${{ inputs.publish }}

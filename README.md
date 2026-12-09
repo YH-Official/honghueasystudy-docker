@@ -15,6 +15,31 @@
 - 首次构建需能访问 Ubuntu 软件源和 GitHub Releases，约下载 310 MB 的上游 deb；镜像实际大小以构建输出为准。
 - 至少 2 GB 可用共享内存和额外 4 GB Docker 卷空间。
 
+## GitHub Actions 构建完整镜像
+
+仓库的 `Build, test and publish Docker image` 工作流在推送 `main` 时自动运行，也可以在 **Actions → Run workflow** 手动触发。它构建 `linux/amd64` 镜像，然后启动真实容器检查 Electron 窗口、VNC 画面与键鼠、noVNC 连接和容器替换后的密钥环数据。验证通过后：
+
+- 镜像推送至 `ghcr.io/yh-official/honghueasystudy-docker:5.13.0`，另有 `latest` 和 `sha-<提交号>` 标签。
+- Actions 运行页面的 **Artifacts** 提供 `honghueasystudy-docker-5.13.0-linux-amd64`，其中包含完整镜像 `tar.gz` 和 SHA-256 文件，保留 7 天。
+- GHCR 使用工作流自带的 `GITHUB_TOKEN`，不需要手工配置发布凭据。手动触发时的 `publish` 选项仅控制额外推送 Docker Hub，需要先设置 `DOCKERHUB_USERNAME` 变量和 `DOCKERHUB_TOKEN` 密钥。
+
+仓库与镜像为私有时，先使用有 `read:packages` 权限的 GitHub token 登录 GHCR，再拉取镜像：
+
+```bash
+docker login ghcr.io -u YH-Official
+docker pull ghcr.io/yh-official/honghueasystudy-docker:5.13.0
+docker tag ghcr.io/yh-official/honghueasystudy-docker:5.13.0 honghueasystudy-vnc:5.13.0
+```
+
+或者从 Artifacts 下载并解压外层 ZIP，在文件所在目录导入完整镜像：
+
+```bash
+sha256sum -c honghueasystudy-docker-5.13.0-linux-amd64.tar.gz.sha256
+docker load -i honghueasystudy-docker-5.13.0-linux-amd64.tar.gz
+```
+
+随后复制 `.env.example` 为 `.env`、设置密码，执行 `docker compose up -d --no-build --wait --wait-timeout 300` 即可启动。
+
 ## 构建并启动
 
 ```bash
